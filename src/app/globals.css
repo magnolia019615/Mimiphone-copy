@@ -934,3 +934,370 @@ html, body {
 @keyframes mimi-spin {
   to { transform: rotate(360deg); }
 }
+
+/* ========== 新版主页（基于 main 的真实状态与交互） ========== */
+.home-screen-new {
+  container-type: inline-size;
+  color: #29242d;
+  background: #f6f5e8;
+  overflow: hidden;
+}
+.home-screen-new .new-home-content {
+  position: relative;
+  min-height: 0;
+  padding-bottom: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d9deaa transparent;
+}
+.home-screen-new .new-home-clock {
+  flex: 0 0 auto;
+  padding: 40px 16px 20px;
+  text-align: center;
+}
+.home-screen-new .new-home-time {
+  color: #211c25;
+  font-size: 68px;
+  font-weight: 200;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  text-shadow: none;
+}
+.home-screen-new .new-home-date {
+  margin-top: 12px;
+  color: #55524c;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.home-screen-new .new-home-slider {
+  flex: 0 0 auto;
+  width: 100%;
+  margin-top: auto;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.home-screen-new .home-slider-track {
+  height: auto;
+  align-items: stretch;
+}
+.home-screen-new .new-home-page {
+  min-width: 100%;
+  flex: 0 0 100%;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 20px;
+  box-sizing: border-box;
+  padding: 0 20px 8px;
+  overflow: visible;
+}
+.home-screen-new .new-home-page-one {
+  justify-content: flex-end;
+}
+.home-screen-new .new-home-page-one .new-home-banner {
+  order: 1;
+  visibility: hidden;
+}
+.home-screen-new .new-home-page-one .new-home-family-card {
+  order: 2;
+}
+.home-screen-new .new-home-page-one .new-home-grid {
+  order: 3;
+}
+.home-screen-new .new-home-banner {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 3.2 / 1;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px dashed rgba(41, 36, 45, 0.1);
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.home-screen-new .new-home-banner-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.home-screen-new .new-home-family-card {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 18px;
+  border: 0;
+  border-radius: 28px;
+  background: #dce665;
+  box-shadow: 0 6px 16px rgba(88, 91, 33, 0.12);
+  color: #29242d;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+.home-screen-new .new-home-family-card:active {
+  transform: scale(0.98);
+}
+.home-screen-new .new-home-family-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.home-screen-new .new-home-family-title {
+  color: #5c5d2d;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.home-screen-new .new-home-family-intimacy {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #6d4b20;
+  font-size: 10px;
+  font-weight: 600;
+}
+.home-screen-new .new-home-family-statuses {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1;
+}
+.home-screen-new .new-home-family-status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.28);
+  text-align: center;
+}
+.home-screen-new .new-home-family-name,
+.home-screen-new .new-home-family-activity {
+  margin: 0;
+}
+.home-screen-new .new-home-family-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+.home-screen-new .new-home-family-activity {
+  margin-top: 4px;
+  color: #66653d;
+  font-size: 10px;
+  line-height: 1.4;
+}
+.home-screen-new .new-home-family-couple {
+  flex: 0 0 auto;
+  width: 100%;
+  height: clamp(72px, 19vw, 92px);
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px dashed rgba(92, 93, 45, 0.16);
+  border-radius: 18px;
+  background: rgba(255, 253, 247, 0.28);
+}
+.home-screen-new .new-home-family-couple-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+}
+.home-screen-new .new-home-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: 88px;
+  gap: 12px 10px;
+  align-self: auto;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 0;
+  place-items: initial;
+}
+.home-screen-new .new-home-app-slot {
+  width: 100%;
+  height: 100%;
+}
+.home-screen-new .new-home-app-button {
+  justify-self: center;
+  align-self: start;
+  gap: 6px;
+  width: 100%;
+  max-width: 84px;
+  color: #29242d;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.home-screen-new .new-home-app-button:active {
+  transform: scale(0.9);
+}
+.home-screen-new .new-home-app-icon-shell {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(63, 52, 31, 0.07);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.home-screen-new .new-home-app-icon-shell::before {
+  display: none;
+}
+.home-screen-new .new-home-app-emoji {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  line-height: 1;
+}
+.home-screen-new .new-home-app-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.home-screen-new .new-home-app-label {
+  max-width: 76px;
+  overflow: hidden;
+  color: #55524c;
+  font-size: 11px;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.home-screen-new .selected-app .new-home-app-icon-shell {
+  outline: 3px solid #b9c33c;
+  outline-offset: 2px;
+}
+.home-screen-new #editModeBar {
+  gap: 10px;
+  background: rgba(246, 245, 232, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.home-screen-new .edit-dock-btn {
+  padding: 8px 16px;
+  border: 1px solid rgba(41, 36, 45, 0.08);
+  border-radius: 18px;
+  background: #fff;
+  color: #55524c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.home-screen-new .edit-dock-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.home-screen-new .edit-done-btn {
+  border-color: transparent;
+  background: #29242d;
+  color: #f6f5e8;
+}
+.home-screen-new .new-home-page-indicator {
+  flex-shrink: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 0 10px;
+}
+.home-screen-new .new-home-page-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #dedbc4;
+  cursor: pointer;
+  transition: width 200ms ease, background 200ms ease;
+}
+.home-screen-new .new-home-page-dot.active {
+  width: 24px;
+  border-radius: 4px;
+  background: #b9c33c;
+}
+.home-screen-new .new-home-dock {
+  margin-bottom: max(12px, env(safe-area-inset-bottom));
+  border-color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.56);
+  box-shadow: 0 4px 18px rgba(63, 52, 31, 0.06);
+}
+.home-screen-new .new-home-dock .dock-icon {
+  border-color: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.72);
+}
+.home-screen-new .new-home-dock .dock-label {
+  color: #55524c;
+}
+
+@container (min-width: 380px) {
+  .home-screen-new .new-home-time {
+    font-size: 80px;
+  }
+  .home-screen-new .new-home-app-icon-shell {
+    width: 64px;
+    height: 64px;
+  }
+}
+@container (max-width: 320px) {
+  .home-screen-new .new-home-clock {
+    padding-top: 40px;
+  }
+  .home-screen-new .new-home-time {
+    font-size: 56px;
+  }
+  .home-screen-new .new-home-page {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+  .home-screen-new .new-home-app-icon-shell {
+    width: 52px;
+    height: 52px;
+  }
+}
+@media (max-height: 720px) {
+  .home-screen-new .new-home-clock {
+    padding: 32px 16px 20px;
+  }
+  .home-screen-new .new-home-time {
+    font-size: 56px;
+  }
+  .home-screen-new .new-home-grid {
+    grid-auto-rows: 78px;
+  }
+  .home-screen-new .new-home-app-icon-shell {
+    width: 50px;
+    height: 50px;
+  }
+  .home-screen-new .new-home-family-card {
+    padding: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-screen-new .new-home-family-card,
+  .home-screen-new .new-home-app-button,
+  .home-screen-new .new-home-page-dot {
+    transition: none;
+  }
+}

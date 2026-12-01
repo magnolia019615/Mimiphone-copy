@@ -48,6 +48,7 @@ import { ChangelogContent } from "@/components/changelog-app";
 import { VersionAdminPage } from "@/components/version-admin";
 import AppAdminApp from "@/components/admin/app-admin-app";
 import AdminDashboard from "@/components/admin-dashboard";
+import AuthScreen, { type AuthSuccess } from "@/components/AuthScreen";
 
 interface Message {
     from: "me" | "dad" | "mom" | "system";
@@ -870,15 +871,7 @@ export default function PhonePage() {
     const [currentApp, setCurrentApp] = useState<string | null>(null);
     const [appClosing, setAppClosing] = useState(false);
     const [loginUsername, setLoginUsername] = useState("");
-    const [loginPassword, setLoginPassword] = useState("");
-    const [loginMode, setLoginMode] = useState<"login" | "register">("login");
-    const [loginError, setLoginError] = useState("");
     const [defaultPasswordTip, setDefaultPasswordTip] = useState(false);
-    const [, setLoginLoading] = useState(false);
-    const [showForgotPassword, setShowForgotPassword] = useState(false);
-    const [forgotPasswordForm, setForgotPasswordForm] = useState({ username: "", weiboNickname: "", weiboLink: "" });
-    const [forgotPasswordSubmitted, setForgotPasswordSubmitted] = useState(false);
-    const [forgotPasswordRequests, setForgotPasswordRequests] = useState<Array<{ id: string; username: string; weiboNickname: string; weiboLink: string; status: "pending" | "processed"; createdAt: string }>>([]);
     const [isPageLoading, setIsPageLoading] = useState(true);
     const [accountDisplayName, setAccountDisplayName] = useState(loginUsername);
     const [accountCurrentPassword, setAccountCurrentPassword] = useState("");
@@ -971,13 +964,9 @@ export default function PhonePage() {
         return () => clearTimeout(timer);
     }, []);
     const [, ] = useState(false);
-    const [adminPendingMsg, setAdminPendingMsg] = useState("");
-    const [invitationCode, setInvitationCode] = useState("");
-    const [registerWeiboName, setRegisterWeiboName] = useState("");
-    const [weiboLink, setWeiboLink] = useState("");
-    const [, setInviteRequired] = useState(false);
     const [, setMyInviteCodes] = useState<Array<{ code: string; use_count: number; max_uses: number; is_active: boolean; used_by?: string }>>([]);
     const [isLoggedIn, setIsLoggedIn] = useState(false);
+    const [isAuthChecking, setIsAuthChecking] = useState(true);
     const [isAdmin, setIsAdmin] = useState(false);
     const [adminViewMode, setAdminViewMode] = useState<"admin" | "user">("admin");
     const [authToken, setAuthToken] = useState<string | null>(null);
@@ -1077,6 +1066,15 @@ export default function PhonePage() {
     const isDragging = useRef(false);
     const mouseDownPending = useRef(false);
     const sliderRef = useRef<HTMLDivElement>(null);
+    const appLongPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const appLongPressTriggeredRef = useRef(false);
+
+    const clearAppLongPressTimer = () => {
+        if (appLongPressTimerRef.current) {
+            clearTimeout(appLongPressTimerRef.current);
+            appLongPressTimerRef.current = null;
+        }
+    };
 
     const [chatHistory, setChatHistory] = useState<ChatHistory>(() => {
         if (typeof window !== "undefined") {
@@ -1177,93 +1175,48 @@ export default function PhonePage() {
 
         setMounted(true);
 
-        // 检查是否需要邀请码
-        fetch("/api/auth", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "get_invite_settings" })
-        })
-        .then(r => r.json())
-        .then(result => {
-            if (result.success && result.data?.invite_required === "true") {
-                setInviteRequired(true);
-            }
-        })
-        .catch(() => {});
-
-        // 自动登录：检查是否有有效的 token
+        // 自动登录：只有 token 验证通过后才恢复主页会话
         const savedToken = localStorage.getItem("auth_token");
-        if (savedToken) {
-            // 本地 mock 管理员 token 直接恢复，仅开发环境
-            if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
-                const mockUser = localStorage.getItem("mock_admin_user") || "admin";
-                setIsAdmin(true);
-                setIsLoggedIn(true);
-                setAuthToken(savedToken);
-                setAdminViewMode("admin");
-                setAdminRole("super_admin");
-                setLoginUsername(mockUser);
-                const savedBio = localStorage.getItem("mimi_user_bio") || "";
-                setUserBio(savedBio);
-                setBioDraft(savedBio);
-                setWeiboAccount(prev => ({
-                    ...prev,
-                    nickname: mockUser,
-                    isSet: true
-                }));
-                return;
-            }
+        if (!savedToken) {
+            setIsAuthChecking(false);
+            return;
+        }
 
-            fetch("/api/auth", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action: "validate", token: savedToken })
-            })
-            .then(r => r.json())
-            .then(result => {
-                if (result.valid) {
-                    const userData = result.data;
-                    const isAdminUser = userData.isAdmin === true;
-                    setIsAdmin(isAdminUser);
-                    setIsLoggedIn(true);
-                    setAuthToken(savedToken);
-                    setLoginUsername(userData.username || "");
-                    setMeHeadName(userData.displayName || userData.username || "");
-                    setMeHeadAvatar(userData.avatarUrl || "");
-                    setUserBio(userData.userBio || "");
-                    setBioDraft(userData.userBio || "");
-                    localStorage.setItem("mimi_user_bio", userData.userBio || "");
-                    setAdminViewMode(isAdminUser ? "admin" : "user");
-                    if (userData.id) {
-                        localStorage.setItem("userId", userData.id);
-                    }
-                    if (userData.role) {
-                        localStorage.setItem("role", userData.role);
-                    }
-                    // 获取用户的邀请码
-                    fetch("/api/auth", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ action: "list_my_invite_codes", token: savedToken })
-                    })
-                    .then(r => r.json())
-                    .then(res => {
-                        if (res.success) {
-                            setMyInviteCodes(res.data || []);
-                        }
-                    })
-                    .catch(() => {});
-                    setWeiboAccount(prev => ({
-                        ...prev,
-                        nickname: userData.username || userData.displayName,
-                        isSet: true
-                    }));
-                    if (!isAdminUser && !userData.weiboVerified) {
-                        setShowWeiboVerify(true);
-                    }
-                    if (userData.isDefaultPassword) {
-                        setDefaultPasswordTip(true);
-                    }
+        const restoreSession = async () => {
+            try {
+                // 本地 mock 管理员 token 直接恢复，仅开发环境
+                if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
+                    const mockUser = localStorage.getItem("mock_admin_user") || "admin";
+                    const savedBio = localStorage.getItem("mimi_user_bio") || "";
+                    await initializeSession({
+                        token: savedToken,
+                        username: mockUser,
+                        isAdmin: true,
+                        role: "super_admin",
+                        userBio: savedBio,
+                        isMock: true
+                    }, false);
+                    return;
+                }
+
+                const response = await fetch("/api/auth", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "validate", token: savedToken })
+                });
+                const result = await response.json() as {
+                    valid?: boolean;
+                    error?: string;
+                    data?: Partial<AuthSuccess>;
+                };
+
+                if (result.valid && result.data) {
+                    await initializeSession({
+                        ...result.data,
+                        token: savedToken,
+                        username: result.data.username || "",
+                        isAdmin: result.data.isAdmin === true
+                    }, false);
                 } else {
                     // Token 无效（可能被其他设备踢下线）
                     localStorage.removeItem("auth_token");
@@ -1271,11 +1224,14 @@ export default function PhonePage() {
                         setKickedMessage("你的账号已在其他设备登录，当前设备已下线");
                     }
                 }
-            })
-            .catch(() => {
+            } catch {
                 localStorage.removeItem("auth_token");
-            });
-        }
+            } finally {
+                setIsAuthChecking(false);
+            }
+        };
+
+        void restoreSession();
     }, []);
 
     // 加载 Dock 配置
@@ -1558,7 +1514,6 @@ export default function PhonePage() {
                 setCurrentApp(null);
                 setMeSubPage("main");
                 setLoginUsername("");
-                setLoginPassword("");
                 setChangePasswordCurrent("");
                 setChangePasswordNew("");
                 setChangePasswordConfirm("");
@@ -2067,164 +2022,83 @@ export default function PhonePage() {
         }
     }
 
-    const handleLogin = async () => {
-        const username = loginUsername.trim();
-        const password = loginPassword.trim();
+    async function initializeSession(result: AuthSuccess, checkWeiboVerification = true) {
+        const username = result.username;
+        const isAdminUser = result.isAdmin === true;
 
-        if (!username) {
-            setLoginError("请输入用户名");
-            return;
-        }
-        if (!password) {
-            setLoginError("请输入密码");
-            return;
-        }
-        if (loginMode === "register") {
-            if (!invitationCode.trim()) {
-                setLoginError("请输入邀请码");
-                return;
-            }
-            if (!registerWeiboName.trim()) {
-                setLoginError("请输入微博昵称");
-                return;
-            }
-            if (!weiboLink.trim()) {
-                setLoginError("请填写微博主页链接");
-                return;
-            }
+        setIsAdmin(isAdminUser);
+        setIsLoggedIn(true);
+        setAuthToken(result.token);
+        setLoginUsername(username);
+        setMeHeadName(result.displayName || username);
+        setMeHeadAvatar(result.avatarUrl || "");
+        setUserBio(result.userBio || "");
+        setBioDraft(result.userBio || "");
+        setAdminViewMode(isAdminUser ? "admin" : "user");
+        setKickedMessage(null);
+        if (isAdminUser && result.isMock) {
+            setAdminRole("super_admin");
         }
 
-        setLoginError("");
-        // Mock 管理员账号验证（仅开发环境）
-        if (process.env.NODE_ENV !== "production") {
-            const MOCK_ADMINS: Record<string, string> = {
-                "admin": "admin123",
-                "manager_lin": "admin123",
-                "cp_official": "admin123"
-            };
-            if (MOCK_ADMINS[username.toLowerCase()] === password) {
-                setIsAdmin(true);
-                setIsLoggedIn(true);
-                setAdminViewMode("admin");
-                setAdminRole("super_admin");
-                setLoginLoading(false);
-                const mockToken = `mock_admin_${username}_${Date.now()}`;
-                setAuthToken(mockToken);
-                localStorage.setItem("auth_token", mockToken);
-                localStorage.setItem("mock_admin_user", username);
-                setDefaultPasswordTip(true);
-                return;
-            }
+        localStorage.setItem("auth_token", result.token);
+        localStorage.setItem("mimi_user_bio", result.userBio || "");
+        localStorage.removeItem("mock_admin_user");
+        if (result.isMock) {
+            localStorage.setItem("mock_admin_user", username);
         }
-        setLoginLoading(true);
+        if (result.id) {
+            localStorage.setItem("userId", result.id);
+        }
+        if (result.role) {
+            localStorage.setItem("role", result.role);
+        }
+        if (result.isDefaultPassword) {
+            setDefaultPasswordTip(true);
+        }
 
-        try {
-            const res = await fetch("/api/auth", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    action: loginMode,
-                    username,
-                    password,
-                    weiboName: loginMode === "register" ? registerWeiboName.trim() : undefined,
-                    weiboLink: loginMode === "register" ? weiboLink.trim() : undefined,
-                    invitationCode: loginMode === "register" ? invitationCode.trim() : undefined,
-                })
-            });
-            const result = await res.json();
+        await loadMyInviteCodes();
+        setWeiboAccount(prev => ({
+            ...prev,
+            nickname: username || result.displayName || "",
+            isSet: true
+        }));
 
-            if (!result.success) {
-                setLoginError(result.error || "操作失败");
-                setLoginLoading(false);
-                return;
-            }
-
-            // 注册成功后进入待审核状态
-            if (loginMode === "register" && result.pending) {
-                setAdminPendingMsg(result.message || "注册成功，账号正在审核中，请耐心等待管理员通过后再登录");
-                setLoginLoading(false);
-                setLoginPassword("");
-                setInvitationCode("");
-                setRegisterWeiboName("");
-                setWeiboLink("");
-                return;
-            }
-
-            // Login/Register successful
-            const isAdminUser = result.data?.isAdmin === true;
-            setIsAdmin(isAdminUser);
-            setIsLoggedIn(true);
-            setLoginUsername(username);
-            setMeHeadName(result.data?.displayName || username);
-            setMeHeadAvatar(result.data?.avatarUrl || "");
-            setUserBio(result.data?.userBio || "");
-            setBioDraft(result.data?.userBio || "");
-            localStorage.setItem("mimi_user_bio", result.data?.userBio || "");
-            setAdminViewMode(isAdminUser ? "admin" : "user");
-
-            // 保存登录 token（单设备登录）
-            if (result.data?.token) {
-                setAuthToken(result.data.token);
-                localStorage.setItem("auth_token", result.data.token);
-                localStorage.removeItem("mock_admin_user");
-            }
-            if (result.data?.id) {
-                localStorage.setItem("userId", result.data.id);
-            }
-            if (result.data?.role) {
-                localStorage.setItem("role", result.data.role);
-            }
-
-            if (result.data?.isDefaultPassword) {
-                setDefaultPasswordTip(true);
-            }
-
-            loadMyInviteCodes();
-
-            setWeiboAccount(prev => ({
-                ...prev,
-                nickname: username,
-                isSet: true
-            }));
-
-            // For non-admin users, check Weibo verification status
-            if (!isAdminUser) {
-                try {
-                    const verifyRes = await fetch(`/api/weibo-verify?username=${encodeURIComponent(username)}`);
-                    const verifyResult = await verifyRes.json();
-                    if (verifyResult.data && verifyResult.data.status === "verified") {
-                        setWbVerifyStatus("verified");
-                        setWbStep1Passed(true);
-                        setWbStep2Passed(true);
-                        setShowWeiboVerify(false);
-                        setWbVerifyCode(verifyResult.data.verification_code);
-                        setWbVerifyUid(verifyResult.data.weibo_uid || "");
-                        setWbVerifyName(verifyResult.data.weibo_name || "");
-                        setWbStep1Passed(verifyResult.data.step1_passed);
-                        setWbStep2Passed(verifyResult.data.step2_passed);
-                        setWbVerifyStep("waiting");
-                        setWbVerifyStatus("pending");
-                        setShowWeiboVerify(true);
-                    } else {
-                        setWbVerifyStep("input");
-                        setWbVerifyStatus("none");
-                        setShowWeiboVerify(true);
-                    }
-                } catch (verifyErr) {
-                    console.error("微博验证失败:", verifyErr);
+        if (checkWeiboVerification && !isAdminUser) {
+            try {
+                const verifyRes = await fetch(`/api/weibo-verify?username=${encodeURIComponent(username)}`);
+                const verifyResult = await verifyRes.json();
+                if (verifyResult.data && verifyResult.data.status === "verified") {
+                    setWbVerifyStatus("verified");
+                    setWbStep1Passed(true);
+                    setWbStep2Passed(true);
+                    setShowWeiboVerify(false);
+                    setWbVerifyCode(verifyResult.data.verification_code);
+                    setWbVerifyUid(verifyResult.data.weibo_uid || "");
+                    setWbVerifyName(verifyResult.data.weibo_name || "");
+                    setWbStep1Passed(verifyResult.data.step1_passed);
+                    setWbStep2Passed(verifyResult.data.step2_passed);
+                    setWbVerifyStep("waiting");
+                    setWbVerifyStatus("pending");
+                    setShowWeiboVerify(true);
+                } else {
                     setWbVerifyStep("input");
                     setWbVerifyStatus("none");
                     setShowWeiboVerify(true);
                 }
+            } catch (verifyErr) {
+                console.error("微博验证失败:", verifyErr);
+                setWbVerifyStep("input");
+                setWbVerifyStatus("none");
+                setShowWeiboVerify(true);
             }
-
-            setLoginPassword("");
-        } catch (err) {
-            console.error("登录/注册失败:", err);
-            setLoginError("网络错误，请重试");
-        } finally {
-            setLoginLoading(false);
+        } else if (!isAdminUser && !result.weiboVerified) {
+            setShowWeiboVerify(true);
         }
+    }
+
+    const handleAuthSuccess = async (result: AuthSuccess) => {
+        await initializeSession(result);
+        setIsAuthChecking(false);
     };
 
     // Weibo verification functions
@@ -2446,7 +2320,7 @@ export default function PhonePage() {
             const threshold = sliderRef.current.parentElement!.offsetWidth * 0.15;
             let newPage = currentPage;
 
-            if (touchDeltaX.current < -threshold && currentPage < 1)
+            if (touchDeltaX.current < -threshold && currentPage < 2)
                 newPage = currentPage + 1;
             else if (touchDeltaX.current > threshold && currentPage > 0)
                 newPage = currentPage - 1;
@@ -2506,7 +2380,7 @@ export default function PhonePage() {
                 const threshold = sliderRef.current.parentElement!.offsetWidth * 0.15;
                 let newPage = currentPage;
 
-                if (touchDeltaX.current < -threshold && currentPage < 1)
+                if (touchDeltaX.current < -threshold && currentPage < 2)
                     newPage = currentPage + 1;
                 else if (touchDeltaX.current > threshold && currentPage > 0)
                     newPage = currentPage - 1;
@@ -2885,16 +2759,45 @@ export default function PhonePage() {
         isDock = false,
         _index?: number
     ) {
-        const displayLabel = getAppLabel(app.id, unlockState.unlocked);
+        const mappedLabel = getAppLabel(app.id, unlockState.unlocked);
+        const displayLabel = mappedLabel === app.id && app.label ? app.label : mappedLabel;
         const isSelected = selectedAppId === app.id && isEditing && !isDock;
 
         return (
             <div
                 key={app.id}
-                className={`app-icon ${isSelected ? "selected-app" : ""} ${!isDock ? "app-item" : ""}`}
+                className={`app-icon new-home-app-button ${isSelected ? "selected-app" : ""} ${!isDock ? "app-item" : ""}`}
                 style={{ "--app-color": app.color } as React.CSSProperties}
                 data-app-id={!isDock ? app.id : undefined}
+                onPointerDown={(event) => {
+                    if (isDock || isEditing || (event.pointerType === "mouse" && event.button !== 0)) return;
+                    appLongPressTriggeredRef.current = false;
+                    clearAppLongPressTimer();
+                    appLongPressTimerRef.current = setTimeout(() => {
+                        appLongPressTriggeredRef.current = true;
+                        setIsEditing(true);
+                        setSelectedAppId(app.id);
+                        appLongPressTimerRef.current = null;
+                    }, 550);
+                }}
+                onPointerUp={clearAppLongPressTimer}
+                onPointerLeave={clearAppLongPressTimer}
+                onPointerCancel={() => {
+                    clearAppLongPressTimer();
+                    appLongPressTriggeredRef.current = false;
+                }}
+                onContextMenu={(event) => {
+                    if (isDock) return;
+                    event.preventDefault();
+                    appLongPressTriggeredRef.current = true;
+                    setIsEditing(true);
+                    setSelectedAppId(app.id);
+                }}
                 onClick={() => {
+                    if (appLongPressTriggeredRef.current) {
+                        appLongPressTriggeredRef.current = false;
+                        return;
+                    }
                     if (isDock) {
                         openApp(app.id);
                         return;
@@ -2902,7 +2805,7 @@ export default function PhonePage() {
                     handleAppItemClick(app.id);
                 }}>
                 <div
-                    className={isDock ? "" : "app-emoji-box"}
+                    className={isDock ? "" : "app-emoji-box new-home-app-icon-shell"}
                     style={isDock ? {
                         display: "flex",
                         alignItems: "center",
@@ -2918,9 +2821,20 @@ export default function PhonePage() {
                         border: "1px solid rgba(255,255,255,0.35)",
                         boxShadow: "0 2px 8px rgba(0,0,0,0.04), inset 0 1px 0 rgba(255,255,255,0.3)"
                     } : {}}>
-                    {app.emoji}
+                    {isDock ? app.emoji : (
+                        <>
+                            <span className="new-home-app-emoji" aria-hidden="true">{app.emoji}</span>
+                            <img
+                                src={`/images/apps/${app.id}.png`}
+                                alt=""
+                                className="new-home-app-img"
+                                draggable={false}
+                                onError={(event) => { event.currentTarget.style.display = "none"; }}
+                            />
+                        </>
+                    )}
                 </div>
-                {!isDock && <span className="app-label">{displayLabel}</span>}
+                {!isDock && <span className="app-label new-home-app-label">{displayLabel}</span>}
             </div>
         );
     }
@@ -9761,754 +9675,27 @@ export default function PhonePage() {
 
     function renderLoginScreen() {
         return (
-            <div
-                style={{
-                    flex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    background: "linear-gradient(170deg, #f0faf0 0%, #dcf0dc 35%, #c8e6c9 75%, #a5d6a7 100%)",
-                    position: "relative",
-                    overflow: "hidden",
-                    padding: "16px 20px"
-                }}>
-                {}
-                <div
-                    style={{
-                        position: "absolute",
-                        top: "-12%",
-                        right: "-8%",
-                        width: 180,
-                        height: 180,
-                        borderRadius: "50%",
-                        background: "radial-gradient(circle, rgba(76,175,80,0.2) 0%, rgba(76,175,80,0.04) 40%, transparent 70%)",
-                        pointerEvents: "none" as const,
-                        animation: "float-glow 6s ease-in-out infinite"
-                    }} />
-                <div
-                    style={{
-                        position: "absolute",
-                        bottom: "-5%",
-                        left: "-10%",
-                        width: 140,
-                        height: 140,
-                        borderRadius: "50%",
-                        background: "radial-gradient(circle, rgba(129,199,132,0.15) 0%, rgba(129,199,132,0.03) 40%, transparent 70%)",
-                        pointerEvents: "none" as const,
-                        animation: "float-glow 8s ease-in-out infinite 2s"
-                    }} />
-                <div
-                    style={{
-                        position: "absolute",
-                        top: "40%",
-                        left: "3%",
-                        width: 60,
-                        height: 60,
-                        borderRadius: "50%",
-                        background: "radial-gradient(circle, rgba(165,214,167,0.12) 0%, transparent 70%)",
-                        pointerEvents: "none" as const
-                    }} />
-                <div
-                    style={{
-                        width: "100%",
-                        position: "relative",
-                        zIndex: 1
-                    }}>
-                    {}
-                    <div
-                        style={{
-                            textAlign: "center",
-                            marginBottom: 28
-                        }}>
-                        {}
-                        <div
-                            style={{
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                width: 72,
-                                height: 72,
-                                borderRadius: 22,
-                                background: "rgba(255,255,255,0.7)",
-                                backdropFilter: "blur(20px)",
-                                WebkitBackdropFilter: "blur(20px)",
-                                boxShadow: "0 8px 32px rgba(46,125,50,0.1), 0 2px 6px rgba(46,125,50,0.05), inset 0 1px 0 rgba(255,255,255,0.9)",
-                                marginBottom: 12,
-                                transition: "transform 0.3s ease"
-                            }}>
-                            <span
-                                style={{
-                                    fontSize: 34,
-                                    filter: "drop-shadow(0 2px 4px rgba(46,125,50,0.1))"
-                                }}>📱</span>
-                        </div>
-                        <div
-                            style={{
-                                fontSize: 24,
-                                fontWeight: 900,
-                                color: "#2e5c33",
-                                letterSpacing: 2.5,
-                                textShadow: "0 2px 4px rgba(46,125,50,0.06)"
-                            }}>小手机</div>
-                        <div
-                            style={{
-                                fontSize: 11,
-                                color: "#4a7c50",
-                                marginTop: 4,
-                                fontWeight: 500,
-                                letterSpacing: 4,
-                                textTransform: "uppercase" as const
-                            }}>CP社交平台
-                                        </div>
-                        <div
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 8,
-                                marginTop: 10
-                            }}>
-                            <span
-                                style={{
-                                    display: "inline-block",
-                                    width: 20,
-                                    height: 1,
-                                    background: "linear-gradient(90deg, transparent, #5a9e6a)",
-                                    borderRadius: 1
-                                }} />
-                            <span
-                                style={{
-                                    fontSize: 10,
-                                    color: "#5a9e6a",
-                                    letterSpacing: 3,
-                                    fontWeight: 600
-                                }}>验证通</span>
-                            <span
-                                style={{
-                                    display: "inline-block",
-                                    width: 20,
-                                    height: 1,
-                                    background: "linear-gradient(90deg, #5a9e6a, transparent)",
-                                    borderRadius: 1
-                                }} />
-                        </div>
-                    </div>
-                    {}
-                    <div
-                        style={{
-                            background: "rgba(255,255,255,0.6)",
-                            backdropFilter: "blur(32px)",
-                            WebkitBackdropFilter: "blur(32px)",
-                            borderRadius: 24,
-                            padding: "22px 20px",
-                            boxShadow: "0 12px 40px rgba(46,125,50,0.08), 0 2px 8px rgba(46,125,50,0.04), inset 0 1px 0 rgba(255,255,255,0.7)",
-                            border: "1px solid rgba(255,255,255,0.5)"
-                        }}>
-                        {}
-                        <div
-                            style={{
-                                marginBottom: 14
-                            }}>
-                            <div
-                                style={{
-                                    fontSize: 11,
-                                    color: "#3d5c45",
-                                    fontWeight: 700,
-                                    marginBottom: 6,
-                                    letterSpacing: 1.5
-                                }}>账 号</div>
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    background: "rgba(255,255,255,0.8)",
-                                    borderRadius: 14,
-                                    border: "1.5px solid rgba(165,214,167,0.5)",
-                                    overflow: "hidden",
-                                    transition: "border-color 0.2s, box-shadow 0.2s"
-                                }}
-                                onFocusCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(90,158,106,0.6)";
-                                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(90,158,106,0.08)";
-                                }}
-                                onBlurCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(165,214,167,0.5)";
-                                    e.currentTarget.style.boxShadow = "none";
-                                }}>
-                                <span
-                                    style={{
-                                        padding: "0 0 0 14px",
-                                        fontSize: 16,
-                                        opacity: 0.7
-                                    }}>👤</span>
-                                <input
-                                    value={loginUsername}
-                                    onChange={e => setLoginUsername(e.target.value)}
-                                    onKeyDown={e => e.key === "Enter" && handleLogin()}
-                                    placeholder="输入你的账号"
-                                    maxLength={20}
-                                    style={{
-                                        flex: 1,
-                                        padding: "12px 14px 12px 8px",
-                                        border: "none",
-                                        fontSize: 14,
-                                        outline: "none",
-                                        background: "transparent",
-                                        color: "#2e5c33",
-                                        fontWeight: 500
-                                    }} />
-                            </div>
-                        </div>
-                        <div
-                            style={{
-                                marginBottom: 20
-                            }}>
-                            <div
-                                style={{
-                                    fontSize: 11,
-                                    color: "#3d5c45",
-                                    fontWeight: 700,
-                                    marginBottom: 6,
-                                    letterSpacing: 1.5
-                                }}>密 码</div>
-                            <div
-                                style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    background: "rgba(255,255,255,0.8)",
-                                    borderRadius: 14,
-                                    border: "1.5px solid rgba(165,214,167,0.5)",
-                                    overflow: "hidden",
-                                    transition: "border-color 0.2s, box-shadow 0.2s"
-                                }}
-                                onFocusCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(90,158,106,0.6)";
-                                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(90,158,106,0.08)";
-                                }}
-                                onBlurCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(165,214,167,0.5)";
-                                    e.currentTarget.style.boxShadow = "none";
-                                }}>
-                                <span
-                                    style={{
-                                        padding: "0 0 0 14px",
-                                        fontSize: 16,
-                                        opacity: 0.7
-                                    }}>🔒</span>
-                                <input
-                                    value={loginPassword}
-                                    onChange={e => setLoginPassword(e.target.value)}
-                                    onKeyDown={e => e.key === "Enter" && handleLogin()}
-                                    placeholder="输入你的密码"
-                                    type="password"
-                                    maxLength={30}
-                                    style={{
-                                        flex: 1,
-                                        padding: "12px 14px 12px 8px",
-                                        border: "none",
-                                        fontSize: 14,
-                                        outline: "none",
-                                        background: "transparent",
-                                        color: "#2e5c33",
-                                        fontWeight: 500
-                                    }} />
-                            </div>
-                        </div>
-                        {}
-                        {/* 登录/注册切换 */}
-                        <div style={{ display: "flex", justifyContent: "center", gap: 20, marginBottom: 16 }}>
-                            <button
-                                onClick={() => { setLoginMode("login"); setLoginError(""); }}
-                                style={{
-                                    background: "none",
-                                    border: "none",
-                                    fontSize: 14,
-                                    fontWeight: loginMode === "login" ? 700 : 400,
-                                    color: loginMode === "login" ? "#2e7d32" : "#4a7c50",
-                                    cursor: "pointer",
-                                    padding: "4px 0",
-                                    borderBottom: loginMode === "login" ? "2px solid #2e7d32" : "2px solid transparent",
-                                    transition: "all 0.2s"
-                                }}>登录</button>
-                            <button
-                                onClick={() => { setLoginMode("register"); setLoginError(""); }}
-                                style={{
-                                    background: "none",
-                                    border: "none",
-                                    fontSize: 14,
-                                    fontWeight: loginMode === "register" ? 700 : 400,
-                                    color: loginMode === "register" ? "#2e7d32" : "#4a7c50",
-                                    cursor: "pointer",
-                                    padding: "4px 0",
-                                    borderBottom: loginMode === "register" ? "2px solid #2e7d32" : "2px solid transparent",
-                                    transition: "all 0.2s"
-                                }}>注册</button>
-                        </div>
-                        {/* 邀请码输入框（注册时且需要邀请码时显示） */}
-                        {loginMode === "register" && (
-                            <div style={{
-                                marginBottom: 14,
-                                background: "rgba(255,255,255,0.65)",
-                                backdropFilter: "blur(20px)",
-                                borderRadius: 14,
-                                border: "1px solid rgba(255,255,255,0.5)",
-                                overflow: "hidden"
-                            }}>
-                                <div style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    padding: "0 14px"
-                                }}>
-                                    <span style={{ fontSize: 16, marginRight: 8 }}>🎟️</span>
-                                    <input
-                                        value={invitationCode}
-                                        onChange={(e) => setInvitationCode(e.target.value)}
-                                        placeholder="输入邀请码"
-                                        maxLength={30}
-                                        style={{
-                                            flex: 1,
-                                            padding: "12px 0",
-                                            border: "none",
-                                            fontSize: 14,
-                                            outline: "none",
-                                            background: "transparent",
-                                            color: "#2e5c33",
-                                            fontWeight: 500
-                                        }} />
-                                </div>
-                            </div>
-                        )}
-                        {/* 微博昵称（注册时必填） */}
-                        {loginMode === "register" && (
-                            <div style={{
-                                marginBottom: 14
-                            }}>
-                                <div style={{
-                                    fontSize: 11,
-                                    color: "#3d5c45",
-                                    fontWeight: 700,
-                                    marginBottom: 6,
-                                    letterSpacing: 1.5
-                                }}>微博昵称 <span style={{color: "#ef4444"}}>*</span></div>
-                                <div style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    background: "rgba(255,255,255,0.8)",
-                                    borderRadius: 14,
-                                    border: "1.5px solid rgba(165,214,167,0.5)",
-                                    overflow: "hidden",
-                                    transition: "border-color 0.2s, box-shadow 0.2s"
-                                }}
-                                onFocusCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(90,158,106,0.6)";
-                                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(90,158,106,0.08)";
-                                }}
-                                onBlurCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(165,214,167,0.5)";
-                                    e.currentTarget.style.boxShadow = "none";
-                                }}>
-                                    <span style={{
-                                        padding: "0 0 0 14px",
-                                        fontSize: 16,
-                                        opacity: 0.7
-                                    }}>🧣</span>
-                                    <input
-                                        value={registerWeiboName}
-                                        onChange={e => setRegisterWeiboName(e.target.value)}
-                                        placeholder="请输入微博昵称"
-                                        style={{
-                                            flex: 1,
-                                            padding: "12px 14px 12px 8px",
-                                            border: "none",
-                                            fontSize: 14,
-                                            outline: "none",
-                                            background: "transparent",
-                                            color: "#2e5c33",
-                                            fontWeight: 500
-                                        }} />
-                                </div>
-                            </div>
-                        )}
-                        {/* 微博主页链接（注册时必填） */}
-                        {loginMode === "register" && (
-                            <div style={{
-                                marginBottom: 14
-                            }}>
-                                <div style={{
-                                    fontSize: 11,
-                                    color: "#3d5c45",
-                                    fontWeight: 700,
-                                    marginBottom: 6,
-                                    letterSpacing: 1.5
-                                }}>微博主页链接 <span style={{color: "#ef4444"}}>*</span></div>
-                                <div style={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    background: "rgba(255,255,255,0.8)",
-                                    borderRadius: 14,
-                                    border: "1.5px solid rgba(165,214,167,0.5)",
-                                    overflow: "hidden",
-                                    transition: "border-color 0.2s, box-shadow 0.2s"
-                                }}
-                                onFocusCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(90,158,106,0.6)";
-                                    e.currentTarget.style.boxShadow = "0 0 0 3px rgba(90,158,106,0.08)";
-                                }}
-                                onBlurCapture={e => {
-                                    e.currentTarget.style.borderColor = "rgba(165,214,167,0.5)";
-                                    e.currentTarget.style.boxShadow = "none";
-                                }}>
-                                    <span style={{
-                                        padding: "0 0 0 14px",
-                                        fontSize: 16,
-                                        opacity: 0.7
-                                    }}>🔗</span>
-                                    <input
-                                        value={weiboLink}
-                                        onChange={e => setWeiboLink(e.target.value)}
-                                        placeholder="请填写你的微博主页链接"
-                                        style={{
-                                            flex: 1,
-                                            padding: "12px 14px 12px 8px",
-                                            border: "none",
-                                            fontSize: 14,
-                                            outline: "none",
-                                            background: "transparent",
-                                            color: "#2e5c33",
-                                            fontWeight: 500
-                                        }} />
-                                </div>
-                            </div>
-                        )}
-                        {/* 注册成功待审核提示 */}
-                        {adminPendingMsg && (
-                            <div style={{
-                                background: "rgba(46,125,50,0.06)",
-                                border: "1px solid rgba(46,125,50,0.2)",
-                                borderRadius: 10,
-                                padding: "12px 14px",
-                                marginBottom: 14,
-                                fontSize: 13,
-                                color: "#2e5c33",
-                                textAlign: "center",
-                                lineHeight: 1.6
-                            }}>
-                                {adminPendingMsg}
-                                <button
-                                    onClick={() => { setAdminPendingMsg(""); setLoginMode("login"); }}
-                                    style={{
-                                        display: "block",
-                                        margin: "10px auto 0",
-                                        padding: "6px 20px",
-                                        fontSize: 13,
-                                        color: "#fff",
-                                        background: "#2e7d32",
-                                        border: "none",
-                                        borderRadius: 8,
-                                        cursor: "pointer"
-                                    }}
-                                >去登录</button>
-                            </div>
-                        )}
-                        {/* 被踢下线提示 */}
-                        {kickedMessage && (
-                            <div style={{
-                                background: "rgba(234,179,8,0.08)",
-                                border: "1px solid rgba(234,179,8,0.25)",
-                                borderRadius: 10,
-                                padding: "10px 14px",
-                                marginBottom: 14,
-                                fontSize: 13,
-                                color: "#92400e",
-                                textAlign: "center"
-                            }}>
-                                {kickedMessage}
-                                <button
-                                    onClick={() => setKickedMessage(null)}
-                                    style={{
-                                        display: "block",
-                                        margin: "8px auto 0",
-                                        fontSize: 12,
-                                        color: "#5a9e6a",
-                                        background: "none",
-                                        border: "none",
-                                        cursor: "pointer",
-                                        textDecoration: "underline"
-                                    }}
-                                >知道了</button>
-                            </div>
-                        )}
-                        {/* 错误提示 */}
-                        {loginError && (
-                            <div style={{
-                                background: "rgba(239,83,80,0.08)",
-                                border: "1px solid rgba(239,83,80,0.2)",
-                                borderRadius: 10,
-                                padding: "10px 14px",
-                                marginBottom: 14,
-                                fontSize: 13,
-                                color: "#c62828",
-                                textAlign: "center"
-                            }}>{loginError}</div>
-                        )}
-                        <button
-                            onClick={handleLogin}
-                            style={{
-                                width: "100%",
-                                padding: "13px 0",
-                                borderRadius: 14,
-                                background: "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)",
-                                color: "#fff",
-                                fontSize: 16,
-                                fontWeight: 700,
-                                border: "none",
-                                cursor: "pointer",
-                                boxShadow: "0 6px 20px rgba(90,158,106,0.35), 0 2px 4px rgba(90,158,106,0.15)",
-                                transition: "all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)",
-                                letterSpacing: 5
-                            }}
-                            onMouseDown={e => (e.currentTarget.style.transform = "scale(0.96)", e.currentTarget.style.boxShadow = "0 2px 8px rgba(90,158,106,0.2)")}
-                            onMouseUp={e => (e.currentTarget.style.transform = "scale(1)", e.currentTarget.style.boxShadow = "0 6px 20px rgba(90,158,106,0.35), 0 2px 4px rgba(90,158,106,0.15)")}
-                            onMouseLeave={e => (e.currentTarget.style.transform = "scale(1)", e.currentTarget.style.boxShadow = "0 6px 20px rgba(90,158,106,0.35), 0 2px 4px rgba(90,158,106,0.15)")}>{loginMode === "login" ? "登 录" : "注 册"}</button>
-                        {}
-                        <div
-                            style={{
-                                textAlign: "center",
-                                marginTop: 12,
-                                fontSize: 10,
-                                color: "#4a7c50",
-                                lineHeight: 1.6
-                            }}>登录即代表同意 <span
-                                style={{
-                                    color: "#3d8b5a",
-                                    textDecoration: "underline",
-                                    cursor: "pointer",
-                                    fontWeight: 500
-                                }}>用户协议</span>和 <span
-                                style={{
-                                    color: "#3d8b5a",
-                                    textDecoration: "underline",
-                                    cursor: "pointer",
-                                    fontWeight: 500
-                                }}>隐私政策</span>
-                        </div>
-                    </div>
-                    {/* 忘记密码链接 */}
-                    <div style={{ textAlign: "center", marginTop: 12 }}>
-                        <span
-                            onClick={() => setShowForgotPassword(true)}
-                            style={{
-                                fontSize: 12,
-                                color: "#3d8b5a",
-                                textDecoration: "underline",
-                                cursor: "pointer",
-                                fontWeight: 500
-                            }}>
-                            忘记密码？
-                        </span>
-                    </div>
-                    {}
-                    <div
-                        style={{
-                            textAlign: "center",
-                            marginTop: 18
-                        }}>
-                        <div
-                            style={{
-                                fontSize: 10,
-                                color: "#4a7c50",
-                                opacity: 0.65,
-                                marginBottom: 4,
-                                fontWeight: 500
-                            }}>💡 管理员账号：admin / manager_lin / cp_official
-                                        </div>
-                        <div
-                            style={{
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                gap: 12
-                            }}>
-                            <span
-                                style={{
-                                    fontSize: 10,
-                                    color: "#5a9e6a",
-                                    opacity: 0.45
-                                }}>v1.0.0</span>
-                            <span
-                                style={{
-                                    width: 1,
-                                    height: 10,
-                                    background: "#5a9e6a",
-                                    opacity: 0.2,
-                                    borderRadius: 1
-                                }} />
-                            <span
-                                style={{
-                                    fontSize: 10,
-                                    color: "#5a9e6a",
-                                    opacity: 0.45
-                                }}>AI小手机团队</span>
-                        </div>
-                    </div>
-                </div>
-                {}
-                <style>{`
-          @keyframes float-glow {
-            0%, 100% { transform: translateY(0) scale(1); opacity: 0.7; }
-            50% { transform: translateY(-8px) scale(1.05); opacity: 1; }
-          }
-        `}</style>
-                {/* 忘记密码弹窗 */}
-                {showForgotPassword && (
-                    <div style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "rgba(0,0,0,0.5)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        zIndex: 100,
-                        padding: 20
-                    }}>
-                        <div style={{
-                            background: "white",
-                            borderRadius: 20,
-                            padding: 24,
-                            width: "100%",
-                            maxWidth: 320,
-                            boxShadow: "0 10px 40px rgba(0,0,0,0.2)"
-                        }}>
-                            <div style={{ fontSize: 18, fontWeight: 700, color: "#2e5c33", marginBottom: 16 }}>
-                                {forgotPasswordSubmitted ? "申请已提交" : "忘记密码"}
-                            </div>
-                            {!forgotPasswordSubmitted ? (
-                                <>
-                                    <div style={{ fontSize: 12, color: "#666", marginBottom: 16, lineHeight: 1.5 }}>
-                                        提交申请后，管理员会通过微博私信将新密码发送给您
-                                    </div>
-                                    <div style={{ marginBottom: 12 }}>
-                                        <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>账号 <span style={{color: "#ef4444"}}>*</span></div>
-                                        <input
-                                            value={forgotPasswordForm.username}
-                                            onChange={e => setForgotPasswordForm({...forgotPasswordForm, username: e.target.value})}
-                                            placeholder="请输入账号"
-                                            style={{
-                                                width: "100%",
-                                                padding: "10px 12px",
-                                                border: "1.5px solid rgba(165,214,167,0.5)",
-                                                borderRadius: 10,
-                                                fontSize: 14,
-                                                outline: "none",
-                                                boxSizing: "border-box"
-                                            }} />
-                                    </div>
-                                    <div style={{ marginBottom: 12 }}>
-                                        <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>微博昵称 <span style={{color: "#ef4444"}}>*</span></div>
-                                        <input
-                                            value={forgotPasswordForm.weiboNickname}
-                                            onChange={e => setForgotPasswordForm({...forgotPasswordForm, weiboNickname: e.target.value})}
-                                            placeholder="请输入微博昵称"
-                                            style={{
-                                                width: "100%",
-                                                padding: "10px 12px",
-                                                border: "1.5px solid rgba(165,214,167,0.5)",
-                                                borderRadius: 10,
-                                                fontSize: 14,
-                                                outline: "none",
-                                                boxSizing: "border-box"
-                                            }} />
-                                    </div>
-                                    <div style={{ marginBottom: 16 }}>
-                                        <div style={{ fontSize: 11, color: "#3d5c45", fontWeight: 700, marginBottom: 6 }}>微博主页链接 <span style={{color: "#ef4444"}}>*</span></div>
-                                        <input
-                                            value={forgotPasswordForm.weiboLink}
-                                            onChange={e => setForgotPasswordForm({...forgotPasswordForm, weiboLink: e.target.value})}
-                                            placeholder="请输入微博主页链接"
-                                            style={{
-                                                width: "100%",
-                                                padding: "10px 12px",
-                                                border: "1.5px solid rgba(165,214,167,0.5)",
-                                                borderRadius: 10,
-                                                fontSize: 14,
-                                                outline: "none",
-                                                boxSizing: "border-box"
-                                            }} />
-                                    </div>
-                                    <div style={{ display: "flex", gap: 10 }}>
-                                        <button
-                                            onClick={() => {
-                                                setShowForgotPassword(false);
-                                                setForgotPasswordForm({ username: "", weiboNickname: "", weiboLink: "" });
-                                            }}
-                                            style={{
-                                                flex: 1,
-                                                padding: "10px 0",
-                                                background: "#f0f0f0",
-                                                color: "#666",
-                                                border: "none",
-                                                borderRadius: 10,
-                                                fontSize: 14,
-                                                fontWeight: 600,
-                                                cursor: "pointer"
-                                            }}>
-                                            取消
-                                        </button>
-                                        <button
-                                            onClick={() => {
-                                                if (!forgotPasswordForm.username || !forgotPasswordForm.weiboNickname || !forgotPasswordForm.weiboLink) {
-                                                    alert("请填写所有必填项");
-                                                    return;
-                                                }
-                                                const newRequest = {
-                                                    id: "fp_" + Date.now(),
-                                                    username: forgotPasswordForm.username,
-                                                    weiboNickname: forgotPasswordForm.weiboNickname,
-                                                    weiboLink: forgotPasswordForm.weiboLink,
-                                                    status: "pending" as const,
-                                                    createdAt: new Date().toLocaleString("zh-CN")
-                                                };
-                                                setForgotPasswordRequests([...forgotPasswordRequests, newRequest]);
-                                                setForgotPasswordSubmitted(true);
-                                                setTimeout(() => {
-                                                    setShowForgotPassword(false);
-                                                    setForgotPasswordSubmitted(false);
-                                                    setForgotPasswordForm({ username: "", weiboNickname: "", weiboLink: "" });
-                                                }, 3000);
-                                            }}
-                                            style={{
-                                                flex: 1,
-                                                padding: "10px 0",
-                                                background: "linear-gradient(135deg, #5a9e6a 0%, #3d8b5a 100%)",
-                                                color: "white",
-                                                border: "none",
-                                                borderRadius: 10,
-                                                fontSize: 14,
-                                                fontWeight: 600,
-                                                cursor: "pointer"
-                                            }}>
-                                            提交申请
-                                        </button>
-                                    </div>
-                                </>
-                            ) : (
-                                <div style={{ textAlign: "center", padding: "20px 0" }}>
-                                    <div style={{ fontSize: 40, marginBottom: 12 }}>✅</div>
-                                    <div style={{ fontSize: 14, color: "#3d5c45", lineHeight: 1.6 }}>
-                                        申请已提交，请关注您的微博私信<br/>
-                                        管理员会尽快联系您
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
-            </div>
+            <AuthScreen
+                onSuccess={handleAuthSuccess}
+                notice={kickedMessage}
+                onDismissNotice={() => setKickedMessage(null)}
+            />
         );
     }
 
     const showInfoPanel = isLoggedIn && !(isAdmin && adminViewMode === "admin");
+    const additionalStoreApps = installedStoreApps
+        .filter(app => !ALL_HOME_APPS.some(homeApp => homeApp.id === app.id) && app.id !== "settings")
+        .map(app => ({ id: app.id, emoji: app.icon, label: app.name, color: "#ffffff" }));
+    const settingsApp = getAppById("settings");
+    const visibleStoreApps: AppItem[] = [
+        ...SECOND_PAGE_APPS.filter(app => installedStoreApps.some(installed => installed.id === app.id)),
+        ...additionalStoreApps,
+        ...(settingsApp ? [settingsApp] : [])
+    ];
+    const secondPageApps = visibleStoreApps.slice(0, 11);
+    const thirdPageApps = visibleStoreApps.slice(11);
+    const thirdPageSlotCount = Math.max(6, thirdPageApps.length);
 
     return (
         <div className="phone-page" style={{ background: WALLPAPER_PRESETS[wallpaper] }}>
@@ -10621,8 +9808,8 @@ export default function PhonePage() {
                 </div>
             </div>}
             {}
-            {!isLoggedIn && renderLoginScreen()}
-            {isLoggedIn && isPageLoading && (
+            {!isAuthChecking && !isLoggedIn && renderLoginScreen()}
+            {(isAuthChecking || (isLoggedIn && isPageLoading)) && (
                 <div style={{ position: "fixed", inset: 0, background: "linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", zIndex: 9999 }}>
                     <div style={{ width: 48, height: 48, border: "4px solid rgba(46,125,50,0.2)", borderTopColor: "#2e7d32", borderRadius: "50%", animation: "spin 1s linear infinite" }} />
                     <div style={{ marginTop: 16, fontSize: 14, color: "#2e5c33", fontWeight: 500 }}>加载中...</div>
@@ -10632,30 +9819,15 @@ export default function PhonePage() {
             {isLoggedIn && !isPageLoading && !currentApp && <VersionPopup onOpenChangelog={() => { setCurrentApp("me"); setMeSubPage("changelog"); }} />}
             {isLoggedIn && !isPageLoading && !currentApp && (
                 <>
-                <div className="phone-screen home-screen">
+                <div
+                    className="phone-screen home-screen home-screen-new"
+                    style={{ background: wallpaper === "default" ? "#f6f5e8" : WALLPAPER_PRESETS[wallpaper] }}
+                >
                     <div className="status-bar" />
-                    <div className="home-content">
-                        <div className="big-clock">
-                            <div className="big-time">{time}</div>
-                            <div className="big-date">{dateStr}</div>
-                        </div>
-                        <div className="parent-widgets">
-                            <div className="parent-widget">
-                                <div className="parent-emoji">👨</div>
-                                <div className="parent-info">
-                                    <span className="parent-name">爸爸</span>
-                                    <span className="parent-status">{parentStatus.dadStatus}</span>
-                                </div>
-                                <div className="parent-desc-inline">{parentStatus.dadDesc}</div>
-                            </div>
-                            <div className="parent-widget">
-                                <div className="parent-emoji">👩</div>
-                                <div className="parent-info">
-                                    <span className="parent-name">妈妈</span>
-                                    <span className="parent-status">{parentStatus.momStatus}</span>
-                                </div>
-                                <div className="parent-desc-inline">{parentStatus.momDesc}</div>
-                            </div>
+                    <div className="home-content new-home-content">
+                        <div className="big-clock new-home-clock">
+                            <div className="big-time new-home-time">{time}</div>
+                            <div className="big-date new-home-date">{dateStr}</div>
                         </div>
                         {isEditing && (
                             <div id="editModeBar">
@@ -10670,7 +9842,7 @@ export default function PhonePage() {
                             </div>
                         )}
                         <div
-                            className="home-slider"
+                            className="home-slider new-home-slider"
                             onTouchStart={handleTouchStart}
                             onTouchMove={handleTouchMove}
                             onTouchEnd={handleTouchEnd}
@@ -10681,34 +9853,95 @@ export default function PhonePage() {
                                 className={`home-slider-track ${isEditing ? "edit-mode" : ""}`}
                                 style={{ transform: `translateX(${-currentPage * 100}%)`, transition: "transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)" }}
                             >
-                                <div className="home-page">
-                                    <div className="app-page-grid page-one">
-                                        {homeAppIds.map((appId, idx) => {
-                                            const app = FIRST_PAGE_APPS.find(a => a.id === appId);
-                                            if (!app)
-                                                return null;
-                                            return renderAppIcon(app, false, idx);
+                                <div className="home-page new-home-page new-home-page-one">
+                                    <div className="new-home-banner" aria-hidden="true">
+                                        <img
+                                            src="/images/home/home-banner.png"
+                                            alt=""
+                                            className="new-home-banner-img"
+                                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                        />
+                                    </div>
+                                    <button className="new-home-family-card" type="button" onClick={() => openApp("home")}>
+                                        <div className="new-home-family-header">
+                                            <span className="new-home-family-title">家里现在</span>
+                                            <span className="new-home-family-intimacy"><span aria-hidden="true">♥</span>20</span>
+                                        </div>
+                                        <div className="new-home-family-statuses">
+                                            <div className="new-home-family-status">
+                                                <p className="new-home-family-name">爸爸</p>
+                                                <p className="new-home-family-activity">{[parentStatus.dadStatus, parentStatus.dadDesc].filter(Boolean).join(" · ")}</p>
+                                            </div>
+                                            <div className="new-home-family-status">
+                                                <p className="new-home-family-name">妈妈</p>
+                                                <p className="new-home-family-activity">{[parentStatus.momStatus, parentStatus.momDesc].filter(Boolean).join(" · ")}</p>
+                                            </div>
+                                        </div>
+                                        <div className="new-home-family-couple">
+                                            <img
+                                                src="/images/home/couple.png"
+                                                alt=""
+                                                className="new-home-family-couple-img"
+                                                onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                            />
+                                        </div>
+                                    </button>
+                                    <div className="app-page-grid page-one new-home-grid">
+                                        {Array.from({ length: 7 }, (_, slotIndex) => {
+                                            const appId = homeAppIds[slotIndex];
+                                            const app = FIRST_PAGE_APPS.find(item => item.id === appId);
+                                            if (!app) {
+                                                return <div key={`empty-0-${slotIndex}`} className="new-home-app-slot" aria-hidden="true" />;
+                                            }
+                                            return renderAppIcon(app, false, slotIndex);
                                         })}
                                     </div>
                                 </div>
-                                <div className="home-page">
-                                    <div className="app-page-grid page-two">
-                                        {SECOND_PAGE_APPS.filter(app => {
-                                            // 桌面只显示：已安装的应用
-                                            // 开发中/隐藏/未安装的内测应用 不显示
-                                            const isInstalled = installedStoreApps.some(a => a.id === app.id);
-                                            return isInstalled;
-                                        }).map((app, idx) => renderAppIcon(app, false, idx))}
+                                <div className="home-page new-home-page">
+                                    <div className="new-home-banner">
+                                        <img
+                                            src="/images/home/home-banner.png"
+                                            alt="首页大图"
+                                            className="new-home-banner-img"
+                                            onError={(event) => { event.currentTarget.style.display = "none"; }}
+                                        />
+                                    </div>
+                                    <div className="app-page-grid page-two new-home-grid">
+                                        {Array.from({ length: 11 }, (_, slotIndex) => {
+                                            const app = secondPageApps[slotIndex];
+                                            if (!app) {
+                                                return <div key={`empty-1-${slotIndex}`} className="new-home-app-slot" aria-hidden="true" />;
+                                            }
+                                            return renderAppIcon(app, false, slotIndex);
+                                        })}
+                                    </div>
+                                </div>
+                                <div className="home-page new-home-page new-home-page-three">
+                                    <div className="app-page-grid new-home-grid">
+                                        {Array.from({ length: thirdPageSlotCount }, (_, slotIndex) => {
+                                            const app = thirdPageApps[slotIndex];
+                                            if (!app) {
+                                                return <div key={`empty-2-${slotIndex}`} className="new-home-app-slot" aria-hidden="true" />;
+                                            }
+                                            return renderAppIcon(app, false, slotIndex);
+                                        })}
                                     </div>
                                 </div>
                             </div>
                         </div>
-                        <div className="page-indicator">
-                            <span className={currentPage === 0 ? "active" : ""} />
-                            <span className={currentPage === 1 ? "active" : ""} />
+                        <div className="page-indicator new-home-page-indicator">
+                            {[0, 1, 2].map(page => (
+                                <button
+                                    key={page}
+                                    type="button"
+                                    aria-label={`切换到第 ${page + 1} 页`}
+                                    className={`new-home-page-dot ${currentPage === page ? "active" : ""}`}
+                                    onClick={() => setCurrentPage(page)}
+                                />
+                            ))}
                         </div>
                     </div>
-                    <div className="dock">
+                    <div className="dock new-home-dock">
                         {dockAppIds.map((appId, idx) => {
                             const app = getAppById(appId);
                             if (!app) return null;
