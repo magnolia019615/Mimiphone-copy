@@ -10,6 +10,11 @@ export default function LoginPage() {
     localStorage.setItem('auth_token', result.token);
     localStorage.setItem('mimi_user_bio', result.userBio || '');
     localStorage.removeItem('mock_admin_user');
+    if (result.isDefaultPassword) {
+      sessionStorage.setItem('mimi_default_password_tip', 'true');
+    } else {
+      sessionStorage.removeItem('mimi_default_password_tip');
+    }
 
     if (result.isMock) {
       localStorage.setItem('mock_admin_user', result.username);

@@ -634,6 +634,9 @@ function getAppLabel(id: string, _unlocked: boolean): string {
         mimicosmo: "米米课程表",
         miniworkshop: "迷你小作坊",
         forum: "社区论坛",
+        pickup: "米米请就位",
+        gallery: "米米相册",
+        "app-store": "应用商店",
         profile: "我的",
         settings: "设置"
     };
@@ -1183,6 +1186,8 @@ export default function PhonePage() {
         }
 
         const restoreSession = async () => {
+            const pendingDefaultPasswordTip = sessionStorage.getItem("mimi_default_password_tip") === "true";
+            sessionStorage.removeItem("mimi_default_password_tip");
             try {
                 // 本地 mock 管理员 token 直接恢复，仅开发环境
                 if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
@@ -1194,6 +1199,7 @@ export default function PhonePage() {
                         isAdmin: true,
                         role: "super_admin",
                         userBio: savedBio,
+                        isDefaultPassword: pendingDefaultPasswordTip,
                         isMock: true
                     }, false);
                     return;
@@ -1215,7 +1221,8 @@ export default function PhonePage() {
                         ...result.data,
                         token: savedToken,
                         username: result.data.username || "",
-                        isAdmin: result.data.isAdmin === true
+                        isAdmin: result.data.isAdmin === true,
+                        isDefaultPassword: result.data.isDefaultPassword || pendingDefaultPasswordTip
                     }, false);
                 } else {
                     // Token 无效（可能被其他设备踢下线）
@@ -2762,6 +2769,7 @@ export default function PhonePage() {
         const mappedLabel = getAppLabel(app.id, unlockState.unlocked);
         const displayLabel = mappedLabel === app.id && app.label ? app.label : mappedLabel;
         const isSelected = selectedAppId === app.id && isEditing && !isDock;
+        const supportsEditing = FIRST_PAGE_APPS.some(item => item.id === app.id);
 
         return (
             <div
@@ -2770,7 +2778,7 @@ export default function PhonePage() {
                 style={{ "--app-color": app.color } as React.CSSProperties}
                 data-app-id={!isDock ? app.id : undefined}
                 onPointerDown={(event) => {
-                    if (isDock || isEditing || (event.pointerType === "mouse" && event.button !== 0)) return;
+                    if (isDock || isEditing || !supportsEditing || (event.pointerType === "mouse" && event.button !== 0)) return;
                     appLongPressTriggeredRef.current = false;
                     clearAppLongPressTimer();
                     appLongPressTimerRef.current = setTimeout(() => {
@@ -2787,7 +2795,7 @@ export default function PhonePage() {
                     appLongPressTriggeredRef.current = false;
                 }}
                 onContextMenu={(event) => {
-                    if (isDock) return;
+                    if (isDock || !supportsEditing) return;
                     event.preventDefault();
                     appLongPressTriggeredRef.current = true;
                     setIsEditing(true);
