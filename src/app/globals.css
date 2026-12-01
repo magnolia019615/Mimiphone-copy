@@ -429,7 +429,7 @@ html, body {
 }
 
 .phone-page {
-  background: transparent !important;
+  background: #f6f5e8 !important; /* 内容未铺满时显示米色，不再露出网页黑色底 */
   align-items: stretch !important;
   justify-content: stretch !important;
   height: 100vh !important;
