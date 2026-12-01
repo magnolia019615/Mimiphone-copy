@@ -338,10 +338,8 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
       <style jsx>{`
         .home-screen {
           container-type: inline-size;
-          height: 100%;
-          /* 首页无顶部状态栏，始终至少铺满可视屏幕，内容变矮也不露黑色底部 */
-          min-height: 100vh;
-          min-height: 100dvh;
+          height: 100%; /* 填满手机屏幕内容区，避免 100dvh 叠加状态栏后溢出 */
+          min-height: 0;
           overflow-y: auto;
           background: #f6f5e8; /* 奶油浅米底色 */
           color: #29242d;
@@ -510,11 +508,14 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           gap: 8px;
           flex: 1;
           width: 100%;
-          /* 高度约为上一版的三分之二，宽度仍由双列网格均分 */
-          min-height: clamp(94px, 22vw, 107px);
+          /* 保留原布局高度，页面位置与裁剪范围不变 */
+          min-height: calc(68px + clamp(72px, 19vw, 92px));
         }
         .home-family-status {
           position: relative;
+          /* 只缩小白框的视觉高度，不影响外层布局 */
+          height: clamp(94px, 22vw, 107px);
+          align-self: center;
           display: flex;
           flex-direction: column;
           align-items: center;
