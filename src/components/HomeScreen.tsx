@@ -118,7 +118,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
         {/* 横向滑动分页容器 */}
         <div id="page-scroll-wrap" className="home-grid-section" onScroll={handleScroll}>
           <div className="pages-container">
-            {/* 第1页：白色大图仅保留原占位并隐藏，绿色双人卡片下移，APP 固定网格不变 */}
+            {/* 第1页：白色大图仅保留原占位并隐藏，米色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
               <button
                 className="home-family-card"
@@ -144,16 +144,6 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   </div>
                 </div>
 
-                {/* 双人卡片小人占位：上传 couple.png 到 public/images/home/ 后会自动铺满。
-                    文字在上，图片在下，不会挡住标题和姓名；文件缺失时占位框保持可见。 */}
-                <div className="home-family-couple">
-                  <img
-                    src="/images/home/couple.png"
-                    alt=""
-                    className="home-family-couple-img"
-                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-                  />
-                </div>
               </button>
 
               <div className="home-banner">
@@ -447,7 +437,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           height: 100%;
         }
 
-        /* 黄色双人卡片：位于大图与 APP 网格下方，通栏显示 */
+        /* 米色双人卡片：与页面底色一致，位于 APP 网格上方 */
         .home-family-card {
           display: flex;
           flex-direction: column;
@@ -457,8 +447,8 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           padding: 18px;
           border: 0;
           border-radius: 28px;
-          background: #dce665;
-          box-shadow: 0 6px 16px rgba(88, 91, 33, 0.12);
+          background: #f6f5e8;
+          box-shadow: none;
           color: #29242d;
           font: inherit;
           text-align: left;
@@ -498,15 +488,20 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
           flex: 1;
+          width: 100%;
+          /* 状态框自动填充原照片区域，保留卡片高度，避免页面底部塌陷 */
+          min-height: calc(68px + clamp(72px, 19vw, 92px));
         }
         .home-family-status {
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
+          min-width: 0;
           padding: 12px;
+          border: 1px solid #211c25;
           border-radius: 18px;
-          background: rgba(255, 253, 247, 0.28);
+          background: #fff;
           text-align: center;
         }
         .home-family-name {
@@ -518,24 +513,6 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           color: #66653d;
           font-size: 10px;
           line-height: 1.4;
-        }
-
-        /* 【双人卡片小人占位】文字下方预留的图片区域，替换时放入 couple.png */
-        .home-family-couple {
-          width: 100%;
-          height: clamp(72px, 19vw, 92px);
-          margin-top: 12px;
-          border-radius: 18px;
-          background: rgba(255, 253, 247, 0.28);
-          border: 1px dashed rgba(92, 93, 45, 0.16);
-          overflow: hidden;
-        }
-        .home-family-couple-img {
-          display: block;
-          width: 100%;
-          height: 100%;
-          object-fit: contain;
-          object-position: bottom center;
         }
 
         /* APP 图标：白色圆角外壳，内部保留 imgSrc 图片位 */
