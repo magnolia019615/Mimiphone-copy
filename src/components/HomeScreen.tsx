@@ -338,8 +338,10 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
       <style jsx>{`
         .home-screen {
           container-type: inline-size;
-          height: 100%; /* 填满手机屏幕内容区，避免 100dvh 叠加状态栏后溢出 */
-          min-height: 0;
+          height: 100%;
+          /* 首页无顶部状态栏，始终至少铺满可视屏幕，内容变矮也不露黑色底部 */
+          min-height: 100vh;
+          min-height: 100dvh;
           overflow-y: auto;
           background: #f6f5e8; /* 奶油浅米底色 */
           color: #29242d;
