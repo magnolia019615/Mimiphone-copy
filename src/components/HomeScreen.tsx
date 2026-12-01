@@ -120,10 +120,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           <div className="pages-container">
             {/* 第1页：白色大图仅保留原占位并隐藏，米色双人卡片下移，APP 固定网格不变 */}
             <div className="page">
-              <button
-                className="home-family-card"
-                onClick={() => onOpenApp('family')}
-              >
+              <div className="home-family-card">
                 <div className="home-family-header">
                   <span className="home-family-title">家里现在</span>
                   <div className="home-family-intimacy">
@@ -132,19 +129,41 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
                   </div>
                 </div>
 
-                {/* 文字区保持在卡片上方；下方才是小人图片区域，不会被图片遮挡 */}
                 <div className="home-family-statuses">
-                  <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
-                    <p className="home-family-activity">{tianleiStatus.activity}</p>
-                  </div>
-                  <div className="home-family-status">
-                    <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
-                    <p className="home-family-activity">{ziyuStatus.activity}</p>
-                  </div>
+                  <button
+                    type="button"
+                    className="home-family-status"
+                    onClick={() => onOpenApp('chat-dad')}
+                  >
+                    <img
+                      src="/images/home/dad.png"
+                      alt=""
+                      className="home-family-status-img"
+                      onError={(event) => { event.currentTarget.style.display = 'none' }}
+                    />
+                    <div className="home-family-status-content">
+                      <p className="home-family-name">{identity?.roleA_name || '田雷'}</p>
+                      <p className="home-family-activity">{tianleiStatus.activity}</p>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="home-family-status"
+                    onClick={() => onOpenApp('chat-mom')}
+                  >
+                    <img
+                      src="/images/home/mom.png"
+                      alt=""
+                      className="home-family-status-img"
+                      onError={(event) => { event.currentTarget.style.display = 'none' }}
+                    />
+                    <div className="home-family-status-content">
+                      <p className="home-family-name">{identity?.roleB_name || '梓渝'}</p>
+                      <p className="home-family-activity">{ziyuStatus.activity}</p>
+                    </div>
+                  </button>
                 </div>
-
-              </button>
+              </div>
 
               <div className="home-banner">
                 {/* 大图占位：上传 home-banner.png 到 public/images/home/ 后会自动铺满。
@@ -452,7 +471,7 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           color: #29242d;
           font: inherit;
           text-align: left;
-          cursor: pointer;
+          cursor: default;
           transition: transform 150ms ease;
         }
         .home-family-card:active {
@@ -489,10 +508,11 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           gap: 8px;
           flex: 1;
           width: 100%;
-          /* 状态框自动填充原照片区域，保留卡片高度，避免页面底部塌陷 */
-          min-height: calc(68px + clamp(72px, 19vw, 92px));
+          /* 高度约为上一版的三分之二，宽度仍由双列网格均分 */
+          min-height: clamp(94px, 22vw, 107px);
         }
         .home-family-status {
+          position: relative;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -501,8 +521,24 @@ export default function HomeScreen({ onOpenApp }: HomeScreenProps) {
           padding: 12px;
           border: 1px solid #211c25;
           border-radius: 18px;
+          overflow: hidden;
           background: #fff;
+          color: inherit;
+          font: inherit;
           text-align: center;
+          cursor: pointer;
+        }
+        .home-family-status-img {
+          position: absolute;
+          inset: 0;
+          display: block;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .home-family-status-content {
+          position: relative;
+          z-index: 1;
         }
         .home-family-name {
           font-size: 12px;
