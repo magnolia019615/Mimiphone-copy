@@ -116,3 +116,7 @@ Desktop.ini
 .turbo
 .coze-logs
 .codegraph
+
+# Agent workspace artifacts
+.trae/
+.uploads/
