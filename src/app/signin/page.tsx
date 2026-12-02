@@ -4,20 +4,85 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import styles from './signin.module.css'
 
+type LoginResult = {
+  success?: boolean
+  error?: string
+  data?: {
+    token?: string
+    id?: string
+    role?: string
+    userBio?: string
+  }
+}
+
 /**
  * 账号密码登录页（/signin）
- * 说明：本页只负责 UI 还原；账号、密码状态与登录占位逻辑保持最简实现。
+ * 登录提交与鉴权沿用原版逻辑：开发环境 mock 管理员 + /api/auth 登录；
+ * 校验成功后进入手机主页面 /phone。
  */
 export default function SignInPage() {
   const router = useRouter()
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
 
-  // 登录占位逻辑：先打印账号密码，再跳转到原有身份设置页 /login
-  const handleLogin = () => {
-    console.log('账号：', account)
-    console.log('密码：', password)
-    router.push('/login')
+  const handleLogin = async () => {
+    const username = account.trim()
+    const pwd = password.trim()
+
+    if (!username) {
+      alert('请输入用户名')
+      return
+    }
+    if (!pwd) {
+      alert('请输入密码')
+      return
+    }
+
+    // 开发环境 mock 管理员（与原版登录逻辑一致，生产构建不会生效）
+    if (process.env.NODE_ENV !== 'production') {
+      const MOCK_ADMINS: Record<string, string> = {
+        admin: 'admin123',
+        manager_lin: 'admin123',
+        cp_official: 'admin123',
+      }
+      if (MOCK_ADMINS[username.toLowerCase()] === pwd) {
+        const mockToken = `mock_admin_${username}_${Date.now()}`
+        localStorage.setItem('auth_token', mockToken)
+        localStorage.setItem('mock_admin_user', username)
+        router.push('/phone')
+        return
+      }
+    }
+
+    try {
+      const res = await fetch('/api/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', username, password: pwd }),
+      })
+      const result = (await res.json()) as LoginResult
+
+      if (!result.success) {
+        alert(result.error || '登录失败')
+        return
+      }
+
+      if (result.data?.token) {
+        localStorage.setItem('auth_token', result.data.token)
+        localStorage.removeItem('mock_admin_user')
+      }
+      if (result.data?.id) {
+        localStorage.setItem('userId', result.data.id)
+      }
+      if (result.data?.role) {
+        localStorage.setItem('role', result.data.role)
+      }
+      localStorage.setItem('mimi_user_bio', result.data?.userBio || '')
+
+      router.push('/phone')
+    } catch {
+      alert('网络错误，请重试')
+    }
   }
 
   return (

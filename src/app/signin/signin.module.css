@@ -103,6 +103,7 @@
   inset: 0;
   margin: 0;
   padding: 0;
+  pointer-events: none;
 }
 
 /* 链接文字透明，只保留与底图文字对齐的可点击热区 */
@@ -115,6 +116,8 @@
   white-space: nowrap;
   color: transparent;
   text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
 }
 
