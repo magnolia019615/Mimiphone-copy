@@ -29,6 +29,7 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
     const [category, setCategory] = useState<string>("全部");
     const [hasAppManage, setHasAppManage] = useState(false);
     const [showAdminPanel, setShowAdminPanel] = useState(false);
+    const [view, setView] = useState<"home" | "list">("home");
 
     const installedApps = useMemo(() => new Set(installedAppIds), [installedAppIds]);
 
@@ -131,6 +132,34 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
         return json.data;
     }
 
+    // 首页模块展示数据（基于当前搜索/分类筛选结果，保留原有筛选逻辑）
+    const hotApps = filteredApps.slice(0, 4);
+    const previewApps = filteredApps.slice(0, 5);
+
+    // 列表行右侧操作按钮：复用既有安装/打开业务逻辑，仅补全渲染绑定
+    function rowAction(app: StoreAppItem): { label: string; onClick: () => void } {
+        if (app.status === "dev" || app.status === "hidden") {
+            return { label: "查看", onClick: () => setSelectedApp(app) };
+        }
+        if (isInstalled(app.app_id)) {
+            return { label: "打开", onClick: () => onOpenApp(app.route || app.app_id) };
+        }
+        return { label: "下载", onClick: () => installStoreApp(app) };
+    }
+
+    const moduleCardStyle: React.CSSProperties = {
+        background: "rgba(255,255,255,0.65)", backdropFilter: "blur(20px)",
+        borderRadius: 18, padding: 14, border: "1px solid rgba(255,255,255,0.5)",
+        boxShadow: "0 2px 10px rgba(46,92,51,0.06)", boxSizing: "border-box",
+    };
+    const moduleHeaderStyle: React.CSSProperties = {
+        display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8,
+    };
+    const moduleArrowStyle: React.CSSProperties = {
+        background: "transparent", border: "none", color: "#2e7d32", fontSize: 22,
+        cursor: "pointer", lineHeight: 1, padding: "0 4px", fontWeight: 700,
+    };
+
     return (
         <div style={{
             position: "absolute",
@@ -143,14 +172,33 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
         }}>
             {/* Header */}
             <div style={{
-                padding: "14px 16px 10px",
+                padding: "12px 16px 8px",
                 background: "rgba(255,255,255,0.5)",
                 backdropFilter: "blur(20px)",
                 borderBottom: "1px solid rgba(255,255,255,0.5)"
             }}>
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-                    <span style={{ fontSize: 18, fontWeight: 700 }}>应用商店</span>
-                    <div style={{ display: "flex", gap: 6 }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                        <button
+                            onClick={() => {
+                                if (showAdminPanel) setShowAdminPanel(false);
+                                else if (view === "list") setView("home");
+                                else onClose();
+                            }}
+                            title={showAdminPanel ? "返回浏览" : view === "list" ? "返回首页" : "返回桌面"}
+                            style={{
+                                width: 30, height: 30, borderRadius: "50%", border: "none",
+                                background: "rgba(255,255,255,0.75)", color: "#2e5c33",
+                                fontSize: 20, cursor: "pointer", flexShrink: 0,
+                                display: "flex", alignItems: "center", justifyContent: "center", lineHeight: 1,
+                            }}
+                        >‹</button>
+                        <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+                            <span style={{ fontSize: 17, fontWeight: 700, whiteSpace: "nowrap" }}>应用商店</span>
+                            <span style={{ width: 26, height: 3, borderRadius: 2, background: "#2e7d32", marginTop: 3, opacity: 0.55 }} />
+                        </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
                         {hasAppManage && (
                             <button
                                 onClick={() => setShowAdminPanel(!showAdminPanel)}
@@ -168,12 +216,28 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
                                 {showAdminPanel ? "返回浏览" : "管理面板"}
                             </button>
                         )}
-                        <button onClick={onClose} style={{
+                        <button onClick={onClose} title="返回桌面" style={{
                             width: 28, height: 28, borderRadius: "50%", border: "none",
                             background: "rgba(255,255,255,0.7)", color: "#2e5c33", fontSize: 16, cursor: "pointer"
                         }}>×</button>
                     </div>
                 </div>
+            </div>
+
+            {/* Category tabs */}
+            <div style={{ display: "flex", gap: 8, padding: "10px 16px 4px", overflowX: "auto" }}>
+                {categories.map((cat) => (
+                    <button key={cat} onClick={() => setCategory(cat)} style={{
+                        padding: "5px 12px", borderRadius: 16, border: "none",
+                        background: category === cat ? "#2e7d32" : "rgba(255,255,255,0.6)",
+                        color: category === cat ? "#fff" : "#2e5c33", fontSize: 12,
+                        whiteSpace: "nowrap", cursor: "pointer",
+                    }}>{cat}</button>
+                ))}
+            </div>
+
+            {/* Search */}
+            <div style={{ padding: "4px 16px 8px" }}>
                 <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -186,18 +250,6 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
                 />
             </div>
 
-            {/* Category tabs */}
-            <div style={{ display: "flex", gap: 8, padding: "10px 16px", overflowX: "auto" }}>
-                {categories.map((cat) => (
-                    <button key={cat} onClick={() => setCategory(cat)} style={{
-                        padding: "5px 12px", borderRadius: 16, border: "none",
-                        background: category === cat ? "#2e7d32" : "rgba(255,255,255,0.6)",
-                        color: category === cat ? "#fff" : "#2e5c33", fontSize: 12,
-                        whiteSpace: "nowrap", cursor: "pointer",
-                    }}>{cat}</button>
-                ))}
-            </div>
-
             {/* Main content */}
             {showAdminPanel && hasAppManage ? (
                 <AdminPanel
@@ -206,14 +258,115 @@ export default function AppStoreApp({  isAdmin, installedAppIds, onOpenApp, onIn
                     apiAction={apiAction}
                     onEditApp={(_app) => { setSelectedApp(null); setShowAdminPanel(true); }}
                 />
-            ) : (
-                <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 20px" }}>
+            ) : view === "home" ? (
+                <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 20px", boxSizing: "border-box", width: "100%" }}>
                     {loading && <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>加载中...</div>}
                     {error && <div style={{ textAlign: "center", padding: 20, color: "#ef4444" }}>{error}</div>}
                     {!loading && !error && filteredApps.length === 0 && (
                         <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>暂无应用</div>
                     )}
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 8 }}>
+                    {!loading && !error && filteredApps.length > 0 && (
+                        <>
+                            {/* Banner（静态装饰，浅绿渐变） */}
+                            <div style={{
+                                marginTop: 12, width: "100%", boxSizing: "border-box",
+                                borderRadius: 18, padding: "18px 18px",
+                                background: "linear-gradient(120deg, #81c784 0%, #43a047 100%)",
+                                color: "#fff", display: "flex", alignItems: "center",
+                                justifyContent: "space-between", gap: 12,
+                                boxShadow: "0 4px 14px rgba(46,125,50,0.18)",
+                                border: "1px solid rgba(255,255,255,0.4)",
+                            }}>
+                                <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+                                    <div style={{ fontSize: 17, fontWeight: 700 }}>发现好应用</div>
+                                    <div style={{ fontSize: 12, opacity: 0.9 }}>精选推荐 · 一键安装到桌面</div>
+                                </div>
+                                <div style={{ fontSize: 38, lineHeight: 1, flexShrink: 0 }}>🚀</div>
+                            </div>
+
+                            {/* 模块区：桌面端并排铺满，手机端自动换行堆叠（不改变 DOM 顺序） */}
+                            <div style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+                                gap: 14, marginTop: 14, width: "100%", boxSizing: "border-box",
+                            }}>
+                                {/* 热门推荐 */}
+                                <div style={moduleCardStyle}>
+                                    <div style={moduleHeaderStyle}>
+                                        <span style={{ fontSize: 15, fontWeight: 700 }}>🔥 热门推荐</span>
+                                        <button onClick={() => setView("list")} title="查看全部" style={moduleArrowStyle}>›</button>
+                                    </div>
+                                    <div>
+                                        {hotApps.map((app, idx) => {
+                                            const action = rowAction(app);
+                                            return (
+                                                <div
+                                                    key={app.id}
+                                                    onClick={() => setSelectedApp(app)}
+                                                    style={{
+                                                        display: "flex", alignItems: "center", gap: 10,
+                                                        padding: "9px 0",
+                                                        borderBottom: idx < hotApps.length - 1 ? "1px solid rgba(46,92,51,0.08)" : "none",
+                                                        cursor: "pointer",
+                                                    }}
+                                                >
+                                                    <div style={{ fontSize: 28, lineHeight: 1, flexShrink: 0 }}>{app.icon}</div>
+                                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                                        <div style={{ fontSize: 13, fontWeight: 600, color: "#2e5c33", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{app.name}</div>
+                                                        <div style={{ fontSize: 11, color: "#4a7c50", marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{app.description || app.category}</div>
+                                                    </div>
+                                                    <button
+                                                        onClick={(e) => { e.stopPropagation(); action.onClick(); }}
+                                                        style={{
+                                                            padding: "5px 12px", borderRadius: 10, border: "none",
+                                                            background: "#2e7d32", color: "#fff", fontSize: 11,
+                                                            fontWeight: 600, cursor: "pointer", flexShrink: 0,
+                                                        }}
+                                                    >{action.label}</button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* 全部应用 */}
+                                <div style={moduleCardStyle}>
+                                    <div style={moduleHeaderStyle}>
+                                        <span style={{ fontSize: 15, fontWeight: 700 }}>全部应用</span>
+                                        <button onClick={() => setView("list")} title="查看全部" style={moduleArrowStyle}>›</button>
+                                    </div>
+                                    <div style={{
+                                        display: "grid",
+                                        gridTemplateColumns: "repeat(auto-fill, minmax(64px, 1fr))",
+                                        gap: 10,
+                                    }}>
+                                        {previewApps.map((app) => (
+                                            <div
+                                                key={app.id}
+                                                onClick={() => setSelectedApp(app)}
+                                                style={{
+                                                    display: "flex", flexDirection: "column", alignItems: "center",
+                                                    gap: 4, padding: "6px 4px", cursor: "pointer", borderRadius: 12,
+                                                }}
+                                            >
+                                                <div style={{ fontSize: 30, lineHeight: 1 }}>{app.icon}</div>
+                                                <div style={{ fontSize: 11, color: "#2e5c33", textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" }}>{app.name}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </div>
+            ) : (
+                <div style={{ flex: 1, overflowY: "auto", padding: "0 16px 20px", boxSizing: "border-box", width: "100%" }}>
+                    {loading && <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>加载中...</div>}
+                    {error && <div style={{ textAlign: "center", padding: 20, color: "#ef4444" }}>{error}</div>}
+                    {!loading && !error && filteredApps.length === 0 && (
+                        <div style={{ textAlign: "center", padding: 40, color: "#4a7c50" }}>暂无应用</div>
+                    )}
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 12, marginTop: 8 }}>
                         {filteredApps.map((app) => {
                             const installed = isInstalled(app.app_id);
                             const statusLabel = APP_STATUS_LABEL[app.status];
