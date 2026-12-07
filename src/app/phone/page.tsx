@@ -4,6 +4,7 @@ import { UnlockState, DEFAULT_UNLOCK_STATE, IDENTITY_QUESTIONS } from "@/lib/unl
 import { parseDebugParams, applyDebugLevel } from "@/lib/debug-config";
 import { loadChatMemory, getRecentMemories, addMemoryBatch } from "@/lib/chat-memory";
 import { refreshWeiboData, generateSimComments, rollEasterEgg, } from "@/lib/weibo-simulator";
+import SnowmanEffect from "@/components/snowman-effect";
 import {
     addToCart,
     getCartTotal,
@@ -10634,6 +10635,7 @@ export default function PhonePage() {
                 <>
                 <div className="phone-screen home-screen">
                     <div className="status-bar" />
+                    <SnowmanEffect />
                     <div className="home-content">
                         <div className="big-clock">
                             <div className="big-time">{time}</div>
