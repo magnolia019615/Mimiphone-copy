@@ -48,6 +48,7 @@ import { ChangelogContent } from "@/components/changelog-app";
 import { VersionAdminPage } from "@/components/version-admin";
 import AppAdminApp from "@/components/admin/app-admin-app";
 import AdminDashboard from "@/components/admin-dashboard";
+import SnowmanEffect from "@/components/snowman-effect";
 
 interface Message {
     from: "me" | "dad" | "mom" | "system";
@@ -10869,6 +10870,10 @@ export default function PhonePage() {
                     onClose={() => setShowNewAdmin(false)}
                 />
             )}
+            <SnowmanEffect
+                active={isLoggedIn && !isPageLoading && !currentApp}
+                canCreate={isLoggedIn && !isPageLoading && !currentApp && currentPage === 0}
+            />
         </div>
     );
 }
