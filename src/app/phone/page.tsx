@@ -17,6 +17,11 @@ import {
     INITIAL_ORDERS,
 } from "@/lib/shopping";
 
+// ===== 开发分支开关（dev/me-page-all-apps）=====
+// true：跳过欢迎页/登录页，无 token 时自动以开发用 mock 管理员进入主界面；
+//       主页面、全部 App 与交互都保留。改回 false 即恢复正常的登录门。
+const DEV_SKIP_AUTH = true;
+
 import type {
     ShopProduct,
     CartItem,
@@ -1312,15 +1317,34 @@ export default function PhonePage() {
         // 自动登录：检查是否有有效的 token
         const savedToken = localStorage.getItem("auth_token");
         if (!savedToken) {
+            // 开发分支：跳过欢迎/登录，自动以开发用 mock 管理员进入主界面
+            if (DEV_SKIP_AUTH) {
+                const mockToken = `mock_admin_dev_${Date.now()}`;
+                setIsAdmin(true);
+                setIsLoggedIn(true);
+                setAuthToken(mockToken);
+                setAdminViewMode("admin");
+                setLoginUsername("admin");
+                setMeHeadName("admin");
+                const savedBio = localStorage.getItem("mimi_user_bio") || "";
+                setUserBio(savedBio);
+                setBioDraft(savedBio);
+                setWeiboAccount(prev => ({
+                    ...prev,
+                    nickname: "admin",
+                    isSet: true
+                }));
+                localStorage.setItem("auth_token", mockToken);
+                localStorage.setItem("mock_admin_user", "admin");
+                return;
+            }
             // 没登录过就直接去新版登录页。
-            // /phone 里还内联着一套旧的登录 UI（绿底「验证通」），
-            // 跟新 UI 的 /login 是两套东西，留着只会让人以为改版没生效。
             window.location.replace("/login");
             return;
         }
         if (savedToken) {
             // 本地 mock 管理员 token 直接恢复，仅开发环境
-            if (process.env.NODE_ENV !== "production" && savedToken.startsWith("mock_admin_")) {
+            if ((DEV_SKIP_AUTH || process.env.NODE_ENV !== "production") && savedToken.startsWith("mock_admin_")) {
                 const mockUser = localStorage.getItem("mock_admin_user") || "admin";
                 setIsAdmin(true);
                 setIsLoggedIn(true);
