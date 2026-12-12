@@ -526,6 +526,22 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "请填写微博昵称" }, { status: 400 });
       }
 
+      // 超话等级是硬门槛（注册须知里写的 8 级），不填就没法核，直接卡住。
+      // 前端已经拦过一次，这里再拦一次是防有人绕开页面直接调接口。
+      const weiboLevelNum = parseInt(String(body.weiboLevel ?? "").trim(), 10);
+      if (!Number.isFinite(weiboLevelNum) || weiboLevelNum < 1 || weiboLevelNum > 18) {
+        return NextResponse.json(
+          { error: "请填写栩你渝生超话等级（1-18 的数字）" },
+          { status: 400 }
+        );
+      }
+      if (weiboLevelNum < 8) {
+        return NextResponse.json(
+          { error: "栩你渝生超话要 8 级及以上才能申请，先去超话签到涨涨级" },
+          { status: 400 }
+        );
+      }
+
       const { data: existing } = await supabase
         .from("users")
         .select("id")
@@ -638,6 +654,38 @@ export async function POST(request: NextRequest) {
         inviterId = invite.owner_id as string;
       }
 
+      // 一个微博只能绑一个账号。
+      // 比之前先归一化：https://www.weibo.com/u/123/ 和 weibo.com/u/123 算同一个，
+      // 不然换个写法就能绕过去。
+      const normWeiboLink = (raw: string) =>
+        String(raw || "")
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, "")
+          .replace(/^www\./, "")
+          .replace(/[?#].*$/, "")
+          .replace(/\/+$/, "");
+
+      const myWeiboNorm = normWeiboLink(finalWeiboLink);
+      if (myWeiboNorm) {
+        const { data: linkRows } = await supabase
+          .from("users")
+          .select("username, weibo_link")
+          .not("weibo_link", "is", null);
+
+        const boundTo = (linkRows || []).find(
+          (r) => normWeiboLink(r.weibo_link as string) === myWeiboNorm
+        );
+        if (boundTo) {
+          return NextResponse.json(
+            {
+              error: `这个微博已经绑定过账号了（账号 ${boundTo.username}），一个微博只能绑一个号`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       const passwordHash = await bcrypt.hash(password, 10);
 
       const insertPayload: Record<string, unknown> = {
@@ -646,6 +694,7 @@ export async function POST(request: NextRequest) {
         display_name: displayName || username,
         weibo_name: weiboName,
         weibo_link: finalWeiboLink,
+        weibo_level: weiboLevelNum,
         email: regEmail,
         role,
         status: "pending",
@@ -672,6 +721,7 @@ export async function POST(request: NextRequest) {
         delete insertPayload.signup_channel;
         delete insertPayload.email_verified;
         delete insertPayload.invite_quota;
+        delete insertPayload.weibo_level;
         const r = await supabase.from("users").insert(insertPayload).select().single();
         inserted = r.data as Record<string, unknown> | null;
         insertError = r.error;
