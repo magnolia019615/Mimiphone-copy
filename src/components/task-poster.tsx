@@ -60,6 +60,8 @@ export default function TaskPoster({
   const [preview, setPreview] = useState<{ url: string; alt: string } | null>(null)
   /** 正在等待二次确认的照片（key = moduleId-index），防止误删 */
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
+  /** 登录过期：提示里给出「重新登录」按钮 */
+  const [authExpired, setAuthExpired] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{ moduleId: string; slot: number } | null>(null)
@@ -75,17 +77,35 @@ export default function TaskPoster({
     return authToken || (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : '') || ''
   }
 
+  /** 登录过期：清掉本地旧 token，回登录页 */
+  function goLogin() {
+    try {
+      localStorage.removeItem('auth_token')
+    } catch {
+      /* 隐私模式下可能禁止写入，忽略 */
+    }
+    window.location.href = '/login'
+  }
+
   async function postAction(payload: Record<string, unknown>): Promise<boolean> {
     setBusy(true)
     setError('')
     try {
       const res = await fetch('/api/daily-tasks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` },
         body: JSON.stringify({ token: token(), ...payload }),
       })
-      const data = await res.json()
-      if (!res.ok || !data?.success) throw new Error(data?.error || '保存失败')
+      const data = await res.json().catch(() => null)
+      if (!res.ok || !data?.success) {
+        if (res.status === 401) {
+          setAuthExpired(true)
+          throw new Error('登录已过期，请重新登录后再操作')
+        }
+        setAuthExpired(false)
+        throw new Error(data?.error || `保存失败（${res.status}）`)
+      }
+      setAuthExpired(false)
       if (Array.isArray(data.tasks) && data.photos) {
         onDataChange(data.tasks as DailyTask[], data.photos as TaskPhotoMap, data.trash as TrashPhoto[] | undefined)
       }
@@ -101,12 +121,14 @@ export default function TaskPoster({
   function pickPhoto(moduleId: string, slot: number) {
     if (!isAdmin) return
     pendingRef.current = { moduleId, slot }
+    // 打开选择器之前清空上一次的值，否则选同一张图不会触发 change；
+    // 注意不能在 change 里立刻清空——部分 WebView 会因此读不到文件内容
+    if (fileRef.current) fileRef.current.value = ''
     fileRef.current?.click()
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
-    event.target.value = ''
     const target = pendingRef.current
     pendingRef.current = null
     if (!file || !target) return
@@ -122,14 +144,18 @@ export default function TaskPoster({
       if (t) form.append('token', t)
 
       const uploadRes = await fetch('/api/upload', { method: 'POST', body: form })
-      const uploadData = await uploadRes.json()
+      const uploadData = await uploadRes.json().catch(() => null)
       if (!uploadRes.ok || !uploadData?.success) {
-        throw new Error(uploadData?.error || '图片上传失败')
+        if (uploadRes.status === 401) {
+          setAuthExpired(true)
+          throw new Error('登录已过期，请重新登录后再上传')
+        }
+        throw new Error(uploadData?.error || `图片上传失败（${uploadRes.status}）`)
       }
 
       const saveRes = await fetch('/api/daily-tasks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` },
         body: JSON.stringify({
           token: t,
           action: 'set-photo',
@@ -139,10 +165,15 @@ export default function TaskPoster({
           url: uploadData.url,
         }),
       })
-      const saveData = await saveRes.json()
+      const saveData = await saveRes.json().catch(() => null)
       if (!saveRes.ok || !saveData?.success) {
-        throw new Error(saveData?.error || '保存失败')
+        if (saveRes.status === 401) {
+          setAuthExpired(true)
+          throw new Error('登录已过期，请重新登录后再上传')
+        }
+        throw new Error(saveData?.error || `保存失败（${saveRes.status}）`)
       }
+      setAuthExpired(false)
       if (saveData.photos) {
         onDataChange(
           saveData.tasks as DailyTask[],
@@ -154,6 +185,8 @@ export default function TaskPoster({
       setError(err instanceof Error ? err.message : '上传失败，请重试')
     } finally {
       setUploading(null)
+      // 请求结束（文件已读完）后再清空，避免 WebView 读不到文件
+      if (fileRef.current) fileRef.current.value = ''
     }
   }
 
@@ -244,12 +277,6 @@ export default function TaskPoster({
                 ))}
               </ul>
             </section>
-          ) : null}
-
-          {error ? (
-            <p className="wn-error" role="alert">
-              {error}
-            </p>
           ) : null}
 
           {/* 文字说明：所有人可见；超级管理员可编辑 */}
@@ -516,6 +543,26 @@ export default function TaskPoster({
           aria-hidden="true"
           tabIndex={-1}
         />
+      ) : null}
+
+      {/* 报错常驻顶部，不管滚到哪里都能看到 */}
+      {error ? (
+        <div className="wn-toast" role="alert">
+          <span className="wn-toast-text">{error}</span>
+          {authExpired ? (
+            <button type="button" className="wn-toast-btn" onClick={goLogin}>
+              重新登录
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="wn-toast-close"
+            onClick={() => setError('')}
+            aria-label="关闭提示"
+          >
+            ×
+          </button>
+        </div>
       ) : null}
 
       {preview ? (
@@ -1127,14 +1174,55 @@ export default function TaskPoster({
           font-weight: 700;
         }
 
-        .wn-error {
-          margin: 0;
+        /* 顶部常驻错误提示，保证上传/删除失败时一定有反馈 */
+        .wn-toast {
+          position: absolute;
+          top: 60px;
+          left: 12px;
+          right: 12px;
+          z-index: 60;
+          display: flex;
+          align-items: center;
+          gap: 8px;
           padding: 10px 12px;
-          border-radius: 12px;
+          border-radius: 14px;
           background: #fdecea;
-          color: #a12b20;
+          border: 1px solid rgba(192, 57, 43, 0.24);
+          box-shadow: 0 10px 24px rgba(120, 60, 30, 0.18);
           font-size: 12px;
           font-weight: 600;
+          color: #a12b20;
+        }
+        .wn-toast-text {
+          flex: 1 1 auto;
+          line-height: 1.5;
+        }
+        .wn-toast-btn {
+          flex: 0 0 auto;
+          height: 26px;
+          padding: 0 10px;
+          border: 0;
+          border-radius: 999px;
+          background: #b53227;
+          color: #fff;
+          font-size: 11px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+        .wn-toast-close {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 22px;
+          height: 22px;
+          border: 0;
+          border-radius: 999px;
+          background: rgba(192, 57, 43, 0.12);
+          color: #a12b20;
+          font-size: 14px;
+          line-height: 1;
+          cursor: pointer;
         }
 
         .wn-file-input {
